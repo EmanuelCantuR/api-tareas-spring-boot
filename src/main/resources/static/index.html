@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mis Tareas</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: #f4f4f5; margin: 0; padding: 24px; color: #18181b; }
+  main { max-width: 560px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+  h1 { margin: 0 0 16px; font-size: 24px; }
+  form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  input { padding: 10px; border: 1px solid #d4d4d8; border-radius: 8px; font-size: 15px; }
+  button { cursor: pointer; border: none; border-radius: 8px; padding: 10px 14px; font-size: 15px; }
+  button.agregar { background: #16a34a; color: #fff; }
+  .filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .filtros button { background: #e4e4e7; color: #18181b; flex: 1 1 auto; white-space: nowrap; }
+  .filtros button.activo { background: #18181b; color: #fff; }
+  ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  li { display: flex; align-items: center; gap: 10px; border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px 12px; }
+  li .texto { flex: 1; }
+  li .texto small { display: block; color: #71717a; }
+  li.completada .texto strong { text-decoration: line-through; color: #71717a; }
+  li button.borrar { background: #fee2e2; color: #b91c1c; padding: 6px 10px; }
+  li input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+  #mensaje { color: #b91c1c; min-height: 20px; margin: 0 0 8px; }
+  @media (max-width: 480px) {
+    body { padding: 12px; }
+    main { padding: 16px; }
+    h1 { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mis Tareas</h1>
+
+  <form id="form-tarea">
+    <input id="titulo" type="text" maxlength="120" placeholder="Título de la tarea" required>
+    <input id="descripcion" type="text" maxlength="500" placeholder="Descripción (opcional)">
+    <button class="agregar" type="submit">Agregar tarea</button>
+  </form>
+  <p id="mensaje"></p>
+
+  <div class="filtros">
+    <button data-filtro="" class="activo">Todas</button>
+    <button data-filtro="false">Pendientes</button>
+    <button data-filtro="true">Completadas</button>
+  </div>
+
+  <ul id="lista"></ul>
+</main>
+
+<script>
+  const API = '/api/tareas';
+  let filtro = '';
+
+  async function cargar() {
+    const url = filtro === '' ? API : API + '?completada=' + filtro;
+    const resp = await fetch(url);
+    const tareas = await resp.json();
+    const lista = document.getElementById('lista');
+    lista.innerHTML = '';
+    tareas.forEach(t => {
+      const li = document.createElement('li');
+      if (t.completada) li.classList.add('completada');
+      li.innerHTML =
+        '<input type="checkbox"' + (t.completada ? ' checked' : '') + '>' +
+        '<span class="texto"><strong></strong><small></small></span>' +
+        '<button class="borrar">Borrar</button>';
+      li.querySelector('strong').textContent = t.titulo;
+      li.querySelector('small').textContent = t.descripcion || '';
+      li.querySelector('input[type="checkbox"]').addEventListener('change', () => cambiarCompletada(t.id, !t.completada));
+      li.querySelector('.borrar').addEventListener('click', () => borrar(t.id));
+      lista.appendChild(li);
+    });
+  }
+
+  async function crear(e) {
+    e.preventDefault();
+    const mensaje = document.getElementById('mensaje');
+    mensaje.textContent = '';
+    const titulo = document.getElementById('titulo').value.trim();
+    const descripcion = document.getElementById('descripcion').value.trim();
+    const resp = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ titulo, descripcion })
+    });
+    if (!resp.ok) {
+      const error = await resp.json();
+      mensaje.textContent = error.titulo || 'No se pudo crear la tarea';
+      return;
+    }
+    e.target.reset();
+    cargar();
+  }
+
+  async function cambiarCompletada(id, completada) {
+    await fetch(API + '/' + id + '/completada', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completada })
+    });
+    cargar();
+  }
+
+  async function borrar(id) {
+    await fetch(API + '/' + id, { method: 'DELETE' });
+    cargar();
+  }
+
+  document.getElementById('form-tarea').addEventListener('submit', crear);
+  document.querySelectorAll('.filtros button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.filtros button').forEach(x => x.classList.remove('activo'));
+      b.classList.add('activo');
+      filtro = b.dataset.filtro;
+      cargar();
+    });
+  });
+
+  cargar();
+</script>
+</body>
+</html>
